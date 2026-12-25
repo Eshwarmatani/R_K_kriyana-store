@@ -45,7 +45,34 @@ Start from `client/.env.production.example`:
 
 ---
 
-## 3. Option A — Split Hosting (Recommended)
+## 3. Option A — Deploy on Vercel (Frontend + Backend)
+
+RK MART includes `server/api/index.js` + `server/vercel.json` (serverless Express adapter) and `client/vercel.json` (SPA routing rewrite), so you can deploy both projects on Vercel from the same GitHub repository:
+
+### Step 1: Deploy Backend Project (`server`)
+1. On [vercel.com/new](https://vercel.com/new), import your GitHub repo (`R_K_kriyana-store`).
+2. Set **Root Directory** to `server` (Framework Preset: **Other**).
+3. Add **Environment Variables**:
+   - `NODE_ENV` = `production`
+   - `SERVE_CLIENT` = `false`
+   - `MONGODB_URI` = your MongoDB Atlas `mongodb+srv://...` connection string *(ensure `0.0.0.0/0` is allowed in Atlas Network Access for Vercel)*
+   - `JWT_SECRET` = strong random 64-char secret
+   - `CLIENT_URL` = `https://your-frontend.vercel.app` *(update this after Step 2)*
+   - `DEFAULT_CURRENCY` = `PKR`, `DEFAULT_DELIVERY_CHARGE` = `150`, `FREE_DELIVERY_THRESHOLD` = `3000`, `DEFAULT_TAX_RATE` = `0`, `POS_CASHIER_MAX_DISCOUNT_PERCENT` = `10`
+4. Deploy and verify `https://your-backend.vercel.app/api/health` returns `status: "ok"`.
+
+### Step 2: Deploy Frontend Project (`client`)
+1. Click **Add New → Project** in Vercel and import the same repo again.
+2. Set **Root Directory** to `client` (Framework Preset: **Vite**).
+3. Add **Environment Variables**:
+   - `VITE_API_BASE_URL` = `https://your-backend.vercel.app/api`
+   - `VITE_STORE_NAME` = `RK MART`
+   - `VITE_STORE_CURRENCY` = `PKR`
+4. Deploy, copy your frontend URL (e.g. `https://rkmart.vercel.app`), set `CLIENT_URL` on the Backend Vercel project to that exact URL, and redeploy the Backend so CORS allows it.
+
+---
+
+## 4. Option B — Split Hosting (Vercel Frontend + Render/Railway Backend)
 
 ### Backend on Render / Railway / Fly.io / VPS
 - **Root directory:** `server`
@@ -58,12 +85,12 @@ Start from `client/.env.production.example`:
 - **Root directory:** `client`
 - **Build command:** `npm ci && npm run build`
 - **Output directory:** `dist`
-- **SPA Rewrite:** Route all non-file paths (`/*`) to `/index.html` (`200`) so direct links like `/products`, `/admin`, and `/pos` work on reload.
+- `client/vercel.json` is already included so direct links (`/products`, `/admin`, `/pos`) rewrite cleanly to `/index.html`.
 - Set `VITE_API_BASE_URL=https://your-backend-url.com/api` before building.
 
 ---
 
-## 4. Option B — Unified Single-Server Deployment (Node.js + Nginx)
+## 5. Option C — Unified Single-Server Deployment (Node.js + Nginx)
 
 1. Build the frontend:
    ```powershell
@@ -78,7 +105,7 @@ Start from `client/.env.production.example`:
 
 ---
 
-## 5. Bootstrap Initial Production Admin Account
+## 6. Bootstrap Initial Production Admin Account
 
 Never run `npm run seed` in production (it refuses when `NODE_ENV=production`). Instead, create your first store owner/admin account securely using `create-admin`:
 
@@ -95,7 +122,7 @@ Then sign in at `/login` and create additional `cashier` or `manager` accounts f
 
 ---
 
-## 6. Post-Deploy Verification Checklist
+## 7. Post-Deploy Verification Checklist
 - [ ] `GET /api/health` returns `status: "ok"` and `database.connected: true`.
 - [ ] HTTPS is enforced on both frontend and API.
 - [ ] Registration (`/register`), login (`/login`), product browsing (`/products`), and COD checkout (`/checkout`) succeed.

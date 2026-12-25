@@ -55,10 +55,10 @@ app.use(
   )
 );
 
-// CORS configuration
+// CORS configuration (strip trailing slashes from configured origins)
 const allowedOrigins = env.clientUrl
   .split(',')
-  .map((origin) => origin.trim())
+  .map((origin) => origin.trim().replace(/\/+$/, ''))
   .filter(Boolean);
 
 app.use(
