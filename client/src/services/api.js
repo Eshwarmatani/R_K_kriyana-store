@@ -11,7 +11,7 @@ export const TOKEN_STORAGE_KEY = 'rkmart_token';
 
 const api = axios.create({
   baseURL,
-  timeout: 10000,
+  timeout: 15000,
   headers: {
     'Content-Type': 'application/json',
   },
@@ -24,6 +24,20 @@ api.interceptors.request.use((config) => {
   }
   return config;
 });
+
+api.interceptors.response.use(
+  (response) => response,
+  (error) => {
+    if (error?.code === 'ECONNABORTED' || /timeout/i.test(error?.message || '')) {
+      error.message =
+        'The store server took too long to respond. Please try again in a moment.';
+    } else if (!error?.response && error?.message === 'Network Error') {
+      error.message =
+        'Unable to reach the store server. Please check your connection and try again.';
+    }
+    return Promise.reject(error);
+  }
+);
 
 // Public / Health / Catalog
 export const checkApiHealth = async () => {

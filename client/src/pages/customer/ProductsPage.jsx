@@ -248,8 +248,8 @@ const ProductsPage = () => {
         </div>
 
         {/* Search + Sort Bar */}
-        <div className="flex flex-wrap items-center gap-2.5">
-          <form onSubmit={handleSearchSubmit} className="relative flex-1 sm:w-64 sm:flex-none">
+        <div className="flex w-full flex-wrap items-center gap-2.5 md:w-auto">
+          <form onSubmit={handleSearchSubmit} className="relative w-full sm:w-64">
             <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
             <input
               type="text"
@@ -264,7 +264,7 @@ const ProductsPage = () => {
             value={urlSort}
             onChange={(e) => updateParams({ sort: e.target.value })}
             aria-label="Sort products"
-            className="rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm font-medium text-slate-700 focus:border-rk-green focus:outline-none"
+            className="flex-1 rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm font-medium text-slate-700 focus:border-rk-green focus:outline-none sm:flex-none"
           >
             {SORT_OPTIONS.map((opt) => (
               <option key={opt.value} value={opt.value}>
@@ -276,7 +276,7 @@ const ProductsPage = () => {
           <button
             type="button"
             onClick={() => setMobileFiltersOpen((prev) => !prev)}
-            className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-sm font-semibold text-slate-700 lg:hidden"
+            className="inline-flex shrink-0 items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-sm font-semibold text-slate-700 lg:hidden"
           >
             <SlidersHorizontal className="h-4 w-4" />
             Filters

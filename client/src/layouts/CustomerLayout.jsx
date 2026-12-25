@@ -12,6 +12,7 @@ const CustomerLayout = () => {
   const [healthLoading, setHealthLoading] = useState(true);
   const [categories, setCategories] = useState([]);
   const [categoriesLoading, setCategoriesLoading] = useState(true);
+  const [categoriesError, setCategoriesError] = useState(null);
 
   const loadHealth = useCallback(async () => {
     setHealthLoading(true);
@@ -31,11 +32,15 @@ const CustomerLayout = () => {
 
   const loadCategories = useCallback(async () => {
     setCategoriesLoading(true);
+    setCategoriesError(null);
     try {
       const list = await fetchCategories();
       setCategories(list);
-    } catch {
+    } catch (error) {
       setCategories([]);
+      setCategoriesError(
+        error?.response?.data?.message || error.message || 'Unable to load categories.'
+      );
     } finally {
       setCategoriesLoading(false);
     }
@@ -58,6 +63,7 @@ const CustomerLayout = () => {
             refreshHealth: loadHealth,
             categories,
             categoriesLoading,
+            categoriesError,
             refreshCategories: loadCategories,
           }}
         />

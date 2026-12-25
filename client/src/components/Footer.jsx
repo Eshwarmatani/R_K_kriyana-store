@@ -22,12 +22,16 @@ const Footer = ({ health }) => {
             <div className="mt-4 inline-flex items-center gap-2 rounded-full bg-white/10 px-3 py-1.5 text-xs">
               <span
                 className={`h-2 w-2 rounded-full ${
-                  apiOnline ? 'bg-emerald-400' : 'bg-rk-red'
+                  apiOnline && dbConnected
+                    ? 'bg-emerald-400'
+                    : apiOnline
+                    ? 'bg-amber-400'
+                    : 'bg-rk-red'
                 }`}
               />
               <span>
-                API: {apiOnline ? 'Online' : 'Checking'} • DB:{' '}
-                {dbConnected ? 'Connected' : 'Pending'}
+                API: {apiOnline ? 'Online' : 'Offline'} • DB:{' '}
+                {dbConnected ? 'Connected' : apiOnline ? 'Disconnected' : 'Pending'}
               </span>
             </div>
           </div>

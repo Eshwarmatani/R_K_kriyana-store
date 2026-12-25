@@ -78,7 +78,13 @@ const ProductShelf = ({
 };
 
 const HomePage = () => {
-  const { health, categories = [], categoriesLoading } = useOutletContext() || {};
+  const {
+    health,
+    categories = [],
+    categoriesLoading,
+    categoriesError,
+    refreshCategories,
+  } = useOutletContext() || {};
   const [featured, setFeatured] = useState([]);
   const [bestSellers, setBestSellers] = useState([]);
   const [newArrivals, setNewArrivals] = useState([]);
@@ -238,64 +244,89 @@ const HomePage = () => {
         </div>
 
         <div className="mt-6 grid grid-cols-2 gap-3.5 sm:grid-cols-3 lg:grid-cols-6">
-          {categoriesLoading
-            ? Array.from({ length: 6 }).map((_, i) => (
-                <div
-                  key={i}
-                  className="h-32 animate-pulse rounded-2xl border border-slate-200 bg-white"
-                />
-              ))
-            : categories.map((cat) => (
-                <Link
-                  key={cat._id}
-                  to={`/products?category=${encodeURIComponent(cat.slug)}`}
-                  className="group flex flex-col items-center rounded-2xl border border-slate-200/80 bg-white p-4 text-center shadow-xs transition hover:-translate-y-0.5 hover:border-rk-green hover:shadow-md"
-                >
-                  <CategoryAvatar slug={cat.slug} size="md" />
-                  <h3 className="mt-3 text-xs font-bold text-slate-900 group-hover:text-rk-green sm:text-sm">
-                    {cat.name}
-                  </h3>
-                </Link>
-              ))}
+          {categoriesLoading ? (
+            Array.from({ length: 6 }).map((_, i) => (
+              <div
+                key={i}
+                className="h-32 animate-pulse rounded-2xl border border-slate-200 bg-white"
+              />
+            ))
+          ) : categoriesError && !error ? (
+            <div className="col-span-full">
+              <ErrorState message={categoriesError} onRetry={refreshCategories} />
+            </div>
+          ) : categories.length === 0 && !error ? (
+            <div className="col-span-full rounded-2xl border border-dashed border-slate-200 bg-white px-6 py-8 text-center text-sm text-slate-500">
+              Categories will appear here once added in the Admin panel.
+            </div>
+          ) : (
+            categories.map((cat) => (
+              <Link
+                key={cat._id}
+                to={`/products?category=${encodeURIComponent(cat.slug)}`}
+                className="group flex flex-col items-center rounded-2xl border border-slate-200/80 bg-white p-4 text-center shadow-xs transition hover:-translate-y-0.5 hover:border-rk-green hover:shadow-md"
+              >
+                <CategoryAvatar slug={cat.slug} size="md" />
+                <h3 className="mt-3 text-xs font-bold text-slate-900 group-hover:text-rk-green sm:text-sm">
+                  {cat.name}
+                </h3>
+              </Link>
+            ))
+          )}
         </div>
       </section>
 
-      {allEmpty && (
-        <div className="mx-auto max-w-7xl px-4 pt-12 sm:px-6">
-          <EmptyState
-            title="No products in the catalog yet"
-            description="Run the development seed script (`npm run seed` in server/) or add products from the Admin Dashboard to populate the storefront."
+      {error ? (
+        <section className="mx-auto max-w-7xl px-4 pt-12 sm:px-6">
+          <ErrorState
+            title="Store Catalog Temporarily Unavailable"
+            message={error}
+            onRetry={() => {
+              loadStorefront();
+              if (refreshCategories) refreshCategories();
+            }}
           />
-        </div>
+        </section>
+      ) : (
+        <>
+          {allEmpty && (
+            <div className="mx-auto max-w-7xl px-4 pt-12 sm:px-6">
+              <EmptyState
+                title="No products in the catalog yet"
+                description="Run the development seed script (`npm run seed` in server/) or add products from the Admin Dashboard to populate the storefront."
+              />
+            </div>
+          )}
+
+          {/* Featured Products */}
+          <ProductShelf
+            id="featured"
+            eyebrow="Handpicked Essentials"
+            title="Featured Products"
+            viewAllTo="/products?featured=true"
+            products={featured}
+            loading={loading}
+            error={null}
+            onRetry={loadStorefront}
+            badgeIcon={Sparkles}
+            badgeClass="text-rk-green"
+          />
+
+          {/* Special Offers */}
+          <ProductShelf
+            id="offers"
+            eyebrow="Save More Today"
+            title="Special Offers"
+            viewAllTo="/products"
+            products={specialOffers}
+            loading={loading}
+            error={null}
+            onRetry={loadStorefront}
+            badgeIcon={Tag}
+            badgeClass="text-rk-red"
+          />
+        </>
       )}
-
-      {/* Featured Products */}
-      <ProductShelf
-        id="featured"
-        eyebrow="Handpicked Essentials"
-        title="Featured Products"
-        viewAllTo="/products?featured=true"
-        products={featured}
-        loading={loading}
-        error={error}
-        onRetry={loadStorefront}
-        badgeIcon={Sparkles}
-        badgeClass="text-rk-green"
-      />
-
-      {/* Special Offers */}
-      <ProductShelf
-        id="offers"
-        eyebrow="Save More Today"
-        title="Special Offers"
-        viewAllTo="/products"
-        products={specialOffers}
-        loading={loading}
-        error={error}
-        onRetry={loadStorefront}
-        badgeIcon={Tag}
-        badgeClass="text-rk-red"
-      />
 
       {/* Mid Promotional Banner */}
       <section className="mx-auto max-w-7xl px-4 pt-12 sm:px-6">
@@ -346,33 +377,36 @@ const HomePage = () => {
         </div>
       </section>
 
-      {/* Best Sellers */}
-      <ProductShelf
-        id="best-sellers"
-        eyebrow="Customer Favorites"
-        title="Best-Selling Products"
-        viewAllTo="/products?sort=popular"
-        products={bestSellers}
-        loading={loading}
-        error={error}
-        onRetry={loadStorefront}
-        badgeIcon={Flame}
-        badgeClass="text-rk-orange-dark"
-      />
+      {/* Best Sellers & New Arrivals */}
+      {!error && (
+        <>
+          <ProductShelf
+            id="best-sellers"
+            eyebrow="Customer Favorites"
+            title="Best-Selling Products"
+            viewAllTo="/products?sort=popular"
+            products={bestSellers}
+            loading={loading}
+            error={null}
+            onRetry={loadStorefront}
+            badgeIcon={Flame}
+            badgeClass="text-rk-orange-dark"
+          />
 
-      {/* New Arrivals */}
-      <ProductShelf
-        id="new-arrivals"
-        eyebrow="Fresh on the Shelves"
-        title="New Arrivals"
-        viewAllTo="/products?sort=newest"
-        products={newArrivals}
-        loading={loading}
-        error={error}
-        onRetry={loadStorefront}
-        badgeIcon={Package}
-        badgeClass="text-rk-green"
-      />
+          <ProductShelf
+            id="new-arrivals"
+            eyebrow="Fresh on the Shelves"
+            title="New Arrivals"
+            viewAllTo="/products?sort=newest"
+            products={newArrivals}
+            loading={loading}
+            error={null}
+            onRetry={loadStorefront}
+            badgeIcon={Package}
+            badgeClass="text-rk-green"
+          />
+        </>
+      )}
 
       {/* Store Information Section */}
       <section className="mx-auto max-w-7xl px-4 pt-14 sm:px-6">

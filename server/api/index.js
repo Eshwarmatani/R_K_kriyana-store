@@ -1,6 +1,5 @@
 import app from '../app.js';
 import env from '../config/env.js';
-import { connectDatabase } from '../config/db.js';
 
 export default async function handler(req, res) {
   if (
@@ -16,7 +15,6 @@ export default async function handler(req, res) {
     });
   }
 
-  // Attempt DB connection upfront, but let Express + CORS handle errors/health cleanly
-  await connectDatabase({ exitOnError: false });
+  // Express handles CORS first, /api/health fast-path, and single DB connection check
   return app(req, res);
 }
