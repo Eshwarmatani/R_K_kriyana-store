@@ -1,0 +1,30 @@
+@import "tailwindcss";
+
+@theme {
+  --color-rk-green: #087C45;
+  --color-rk-green-dark: #065F35;
+  --color-rk-green-light: #E7F5EE;
+  --color-rk-orange: #F58220;
+  --color-rk-orange-dark: #DC6E10;
+  --color-rk-orange-light: #FFF3E6;
+  --color-rk-red: #E53935;
+  --color-rk-bg: #F5F6F3;
+  --font-sans: "Inter", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  --font-display: "Plus Jakarta Sans", "Inter", system-ui, sans-serif;
+}
+
+@layer base {
+  html {
+    scroll-behavior: smooth;
+  }
+
+  body {
+    font-family: var(--font-sans);
+    background-color: var(--color-rk-bg);
+    color: #17201B;
+  }
+
+  h1, h2, h3, h4 {
+    font-family: var(--font-display);
+  }
+}
