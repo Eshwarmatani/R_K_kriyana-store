@@ -108,7 +108,7 @@ const Footer = ({ health }) => {
             <ul className="mt-4 space-y-2.5 text-sm text-slate-300">
               <li className="flex items-start gap-2">
                 <MapPin className="mt-0.5 h-4 w-4 shrink-0 text-rk-orange" />
-                <span>Main Commercial Market, Pakistan (Configure in Phase 6)</span>
+                <span>Main Commercial Market, Pakistan</span>
               </li>
               <li className="flex items-center gap-2">
                 <Phone className="h-4 w-4 shrink-0 text-rk-orange" />

@@ -1,15 +1,19 @@
-import React, { useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import { Outlet } from 'react-router-dom';
 import Navbar from '../components/Navbar';
 import Footer from '../components/Footer';
-import { checkApiHealth } from '../services/api';
+import { checkApiHealth, fetchCategories } from '../services/api';
+import { useCart } from '../context/CartContext';
 
 const CustomerLayout = () => {
+  const { itemCount } = useCart();
   const [health, setHealth] = useState(null);
   const [healthError, setHealthError] = useState(null);
   const [healthLoading, setHealthLoading] = useState(true);
+  const [categories, setCategories] = useState([]);
+  const [categoriesLoading, setCategoriesLoading] = useState(true);
 
-  const loadHealth = async () => {
+  const loadHealth = useCallback(async () => {
     setHealthLoading(true);
     setHealthError(null);
     try {
@@ -23,17 +27,40 @@ const CustomerLayout = () => {
     } finally {
       setHealthLoading(false);
     }
-  };
+  }, []);
+
+  const loadCategories = useCallback(async () => {
+    setCategoriesLoading(true);
+    try {
+      const list = await fetchCategories();
+      setCategories(list);
+    } catch {
+      setCategories([]);
+    } finally {
+      setCategoriesLoading(false);
+    }
+  }, []);
 
   useEffect(() => {
     loadHealth();
-  }, []);
+    loadCategories();
+  }, [loadHealth, loadCategories]);
 
   return (
     <div className="flex min-h-screen flex-col bg-rk-bg">
-      <Navbar cartCount={0} />
+      <Navbar cartCount={itemCount} categories={categories} deliveryThreshold={health?.store?.freeDeliveryThreshold ?? 3000} />
       <main className="flex-1">
-        <Outlet context={{ health, healthError, healthLoading, refreshHealth: loadHealth }} />
+        <Outlet
+          context={{
+            health,
+            healthError,
+            healthLoading,
+            refreshHealth: loadHealth,
+            categories,
+            categoriesLoading,
+            refreshCategories: loadCategories,
+          }}
+        />
       </main>
       <Footer health={health} />
     </div>

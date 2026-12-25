@@ -117,20 +117,66 @@ The homepage displays live status from `/api/health` for both the Express API an
 
 ---
 
+## Backend REST API Endpoints (Phase 2)
+
+| Prefix | Purpose | Access |
+| --- | --- | --- |
+| `GET /api/health` | API, store defaults & MongoDB health check | Public |
+| `/api/auth` | Register, login, profile (`GET`/`PUT /me`) | Public / Auth (rate-limited) |
+| `/api/addresses` | Customer delivery addresses CRUD | Authenticated |
+| `/api/categories` | Category listing & management (safe delete) | Public read / Admin & Manager write |
+| `/api/products` | Catalog search, filters, sorting, barcode lookup, CRUD | Public read / Staff barcode / Admin write |
+| `/api/cart` | Server-validated shopping cart & pricing | Authenticated |
+| `/api/coupons` | Coupon validation & management | Auth validate / Admin CRUD |
+| `/api/orders` | COD checkout, order history, validated status transitions | Auth create & own / Admin all & status |
+| `/api/inventory` | Stock overview, low-stock/expiry alerts, movements, adjustments | Admin & Manager |
+| `/api/suppliers` | Supplier CRUD, search & purchase history | Admin & Manager |
+| `/api/purchases` | Purchase orders, partial/full stock receiving, payments & cancellation | Admin & Manager |
+| `/api/pos` | Physical store POS config, sales, receipt lookup & authorized refunds | Cashier / Manager / Admin |
+| `/api/users` | Customer/staff directory & role/status management | Admin & Manager (role edit: Admin) |
+| `GET /api/admin/dashboard` | Real-time KPIs, 7-day sales chart, recent orders & top sellers | Admin & Manager |
+| `/api/reports` | Sales (daily/weekly/monthly), profit, product-wise, inventory, low-stock, purchases, POS & online order reports | Admin & Manager |
+
+### Development Seed Data (Optional)
+Seeds 6 sample Pakistani kiryana categories, 8 sample products (with inventory records), 1 sample supplier, and a sample `WELCOME10` coupon. Refuses to run in production and contains no hardcoded admin passwords.
+
+```powershell
+cd server
+npm run seed
+```
+
+To optionally create a dev admin account during seeding:
+```powershell
+$env:SEED_ADMIN_EMAIL="admin@rkmart.local"
+$env:SEED_ADMIN_PASSWORD="your-strong-dev-password"
+npm run seed
+```
+
+> **MongoDB Transactions Note:** `server/utils/transactions.js` automatically uses multi-document transactions on MongoDB replica sets / MongoDB Atlas, and safely falls back to atomic conditional stock updates (`stockQuantity: { $gte: qty }`) with compensating rollback on standalone local MongoDB instances.
+
+### Automated QA & Security Test Suite
+Runs against an isolated test database (`rkmart_qa_test`) and drops it on completion:
+```powershell
+cd server
+npm test
+```
+
+---
+
 ## Development Roadmap Checklist
 
 - [x] **Phase 1 — Project Setup** (Folders, React+Vite, Express, Tailwind v4, env config, MongoDB connection helper, health API, RK MART homepage)
-- [ ] **Phase 2 — Backend Foundation** (Mongoose models, controllers, routes, validation, error handling)
-- [ ] **Phase 3 — Customer Storefront** (Full homepage, categories, products, search/filters, product details)
-- [ ] **Phase 4 — Authentication** (Register, login, logout, JWT, bcrypt, RBAC protected routes)
-- [ ] **Phase 5 — Shopping Cart and Checkout** (Cart, stock checks, COD orders, order confirmation)
-- [ ] **Phase 6 — Admin Dashboard** (Analytics, product/category/order/customer management)
-- [ ] **Phase 7 — Inventory Management** (Stock levels, movements, low-stock & expiry alerts)
-- [ ] **Phase 8 — Physical POS** (Barcode scanning, cart, billing, cash change, receipt printing)
-- [ ] **Phase 9 — Suppliers and Purchases** (Suppliers, purchase orders, stock receiving)
-- [ ] **Phase 10 — Reports and Analytics** (Sales/profit/inventory reports, charts, CSV export)
-- [ ] **Phase 11 — Testing and Security** (Workflow QA, permissions, stock safety, responsive audit)
-- [ ] **Phase 12 — Deployment Preparation** (Production env, builds, Atlas & deployment guide)
+- [x] **Phase 2 — Backend Foundation** (All 15 Mongoose models, services, validation/auth/RBAC middleware, centralized error handling, REST APIs, dev seed script, 17-step integration test suite)
+- [x] **Phase 3 — Customer Storefront** (Live API-powered homepage with categories/featured/offers/best-sellers/new-arrivals, `/products` catalog with search/filters/sort/pagination, `/products/:id` details with stock & related items)
+- [x] **Phase 4 — Authentication** (Register, login, logout, JWT, password change, AuthContext, ProtectedRoute RBAC guards, My Account & delivery address CRUD)
+- [x] **Phase 5 — Shopping Cart and Checkout** (CartContext with guest-to-server merge, live Navbar badge, CartPage with stock checks & coupon validation, COD CheckoutPage with order confirmation, MyOrdersPage with status timeline)
+- [x] **Phase 6 — Admin Dashboard** (AdminLayout sidebar, live MongoDB KPIs & Recharts sales chart, Products CRUD, Categories CRUD with safe delete, Orders management with transitions & printable invoice, Customers directory)
+- [x] **Phase 7 — Inventory Management** (Stock overview, low-stock/out-of-stock & expiry alerts, stock movement audit log, manual stock adjustments)
+- [x] **Phase 8 — Physical POS** (Dedicated `/pos` terminal with USB barcode scanner input, keyboard shortcuts F2/F4/F8/F9, live product grid, POS cart, authorized discounts with manager override, configurable tax & payment status, PKR cash change calculator, printable thermal receipt, and sales history with stock-condition-checked refunds)
+- [x] **Phase 9 — Suppliers and Purchases** (Admin `/admin/suppliers` and `/admin/purchases` pages: supplier directory, balances & purchase history, PO creation, partial/full stock receiving with automatic inventory updates, supplier payments & PO cancellation)
+- [x] **Phase 10 — Reports and Analytics** (Admin `/admin/reports` with 10 live reports: daily/weekly/monthly sales, profit & COGS, product-wise sales, inventory valuation, low-stock, purchases, POS sales & online orders, date filters, Recharts charts & CSV export)
+- [x] **Phase 11 — Testing and Security** (Security & RBAC audit, NoSQL query-operator hardening, admin self-demotion guard, production JWT secret guard, duplicate-line merge & atomic coupon limit enforcement, UI cleanup, and `npm test` QA & security suite)
+- [x] **Phase 12 — Deployment Preparation** (Production `.env` templates, Vite manual chunking, optional `SERVE_CLIENT=true` unified Express SPA hosting, `npm run create-admin` bootstrap script, and MongoDB Atlas & deployment guide in [DEPLOYMENT.md](./DEPLOYMENT.md))
 
 ---
 

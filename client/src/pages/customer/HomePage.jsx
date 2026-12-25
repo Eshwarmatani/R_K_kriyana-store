@@ -1,77 +1,139 @@
-import React from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import { Link, useOutletContext } from 'react-router-dom';
 import {
   ArrowRight,
   Banknote,
-  CheckCircle2,
   Clock,
-  Database,
-  LayoutDashboard,
+  Flame,
+  MapPin,
   Package,
-  RefreshCw,
-  ScanBarcode,
-  Server,
+  Phone,
   ShieldCheck,
-  ShoppingBag,
   Sparkles,
+  Tag,
   Truck,
-  XCircle,
 } from 'lucide-react';
+import { fetchProducts } from '../../services/api';
 import { formatPKR } from '../../utils/formatCurrency';
+import ProductCard, { ProductCardSkeleton } from '../../components/ProductCard';
+import { CategoryAvatar } from '../../components/CategoryVisual';
+import { EmptyState, ErrorState } from '../../components/StateFeedback';
 
-const PLANNED_CATEGORIES = [
-  { name: 'Grocery & Staples', slug: 'grocery-staples', note: 'Flour, Rice, Pulses, Oil', accent: 'bg-emerald-50 text-rk-green' },
-  { name: 'Dairy & Eggs', slug: 'dairy-eggs', note: 'Milk, Yogurt, Butter, Eggs', accent: 'bg-amber-50 text-amber-700' },
-  { name: 'Snacks & Beverages', slug: 'snacks-beverages', note: 'Chips, Biscuits, Tea, Drinks', accent: 'bg-orange-50 text-rk-orange-dark' },
-  { name: 'Fresh Bakery', slug: 'bakery', note: 'Bread, Buns, Rusk, Cakes', accent: 'bg-rose-50 text-rk-red' },
-  { name: 'Household Care', slug: 'household', note: 'Detergents, Cleaners, Tissue', accent: 'bg-sky-50 text-sky-700' },
-  { name: 'Personal Care', slug: 'personal-care', note: 'Soap, Shampoo, Hygiene', accent: 'bg-teal-50 text-teal-700' },
-];
+const ProductShelf = ({
+  id,
+  eyebrow,
+  title,
+  viewAllTo,
+  products,
+  loading,
+  error,
+  onRetry,
+  badgeIcon: BadgeIcon,
+  badgeClass = 'text-rk-green',
+}) => {
+  if (!loading && !error && products.length === 0) return null;
 
-const SYSTEMS = [
-  {
-    title: 'Customer Online Store',
-    description:
-      'Browse groceries, filter by category, manage your cart, and place Cash on Delivery orders across Pakistan.',
-    to: '/products',
-    cta: 'Open Storefront',
-    phase: 'Phases 3–5',
-    icon: ShoppingBag,
-    color: 'border-rk-green/25 hover:border-rk-green',
-    badge: 'bg-rk-green-light text-rk-green',
-  },
-  {
-    title: 'Admin Dashboard',
-    description:
-      'Manage products, categories, online orders, inventory movements, suppliers, purchases, and PKR reports.',
-    to: '/admin',
-    cta: 'Open Admin Panel',
-    phase: 'Phases 6–10',
-    icon: LayoutDashboard,
-    color: 'border-slate-200 hover:border-slate-400',
-    badge: 'bg-slate-100 text-slate-700',
-  },
-  {
-    title: 'Physical Store POS',
-    description:
-      'Keyboard-friendly barcode billing, cash change calculation, receipt printing, and synced inventory deduction.',
-    to: '/pos',
-    cta: 'Open Store POS',
-    phase: 'Phase 8',
-    icon: ScanBarcode,
-    color: 'border-rk-orange/30 hover:border-rk-orange',
-    badge: 'bg-rk-orange-light text-rk-orange-dark',
-  },
-];
+  return (
+    <section id={id} className="mx-auto max-w-7xl px-4 pt-12 sm:px-6">
+      <div className="flex flex-wrap items-end justify-between gap-3">
+        <div>
+          <p className={`inline-flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider ${badgeClass}`}>
+            {BadgeIcon && <BadgeIcon className="h-3.5 w-3.5" />}
+            {eyebrow}
+          </p>
+          <h2 className="mt-1 text-2xl font-extrabold text-slate-900 sm:text-3xl">
+            {title}
+          </h2>
+        </div>
+        {viewAllTo && (
+          <Link
+            to={viewAllTo}
+            className="inline-flex items-center gap-1 text-sm font-bold text-rk-green transition hover:text-rk-green-dark"
+          >
+            View All
+            <ArrowRight className="h-4 w-4" />
+          </Link>
+        )}
+      </div>
+
+      <div className="mt-6">
+        {error ? (
+          <ErrorState message={error} onRetry={onRetry} />
+        ) : loading ? (
+          <div className="grid grid-cols-2 gap-4 md:grid-cols-3 lg:grid-cols-4">
+            {Array.from({ length: 4 }).map((_, idx) => (
+              <ProductCardSkeleton key={idx} />
+            ))}
+          </div>
+        ) : (
+          <div className="grid grid-cols-2 gap-4 md:grid-cols-3 lg:grid-cols-4">
+            {products.map((product) => (
+              <ProductCard key={product._id} product={product} />
+            ))}
+          </div>
+        )}
+      </div>
+    </section>
+  );
+};
 
 const HomePage = () => {
-  const { health, healthError, healthLoading, refreshHealth } = useOutletContext() || {};
-  const apiOnline = health?.status === 'ok';
-  const dbConnected = Boolean(health?.database?.connected);
+  const { health, categories = [], categoriesLoading } = useOutletContext() || {};
+  const [featured, setFeatured] = useState([]);
+  const [bestSellers, setBestSellers] = useState([]);
+  const [newArrivals, setNewArrivals] = useState([]);
+  const [specialOffers, setSpecialOffers] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState(null);
+
+  const freeDeliveryAt = health?.store?.freeDeliveryThreshold ?? 3000;
+  const deliveryFee = health?.store?.deliveryCharge ?? 150;
+
+  const loadStorefront = useCallback(async () => {
+    setLoading(true);
+    setError(null);
+    try {
+      const [featRes, bestRes, newRes, allRes] = await Promise.all([
+        fetchProducts({ featured: 'true', limit: 8 }),
+        fetchProducts({ bestSeller: 'true', sort: 'popular', limit: 4 }),
+        fetchProducts({ newArrival: 'true', sort: 'newest', limit: 4 }),
+        fetchProducts({ limit: 24, sort: 'newest' }),
+      ]);
+
+      setFeatured(featRes.products);
+      setBestSellers(bestRes.products);
+      setNewArrivals(newRes.products);
+      setSpecialOffers(
+        allRes.products.filter(
+          (p) => (p.effectivePrice ?? p.sellingPrice) < p.sellingPrice
+        ).slice(0, 4)
+      );
+    } catch (err) {
+      setError(
+        err?.response?.data?.message ||
+          err.message ||
+          'Could not connect to the RK MART catalog API.'
+      );
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    loadStorefront();
+  }, [loadStorefront]);
+
+  const allEmpty =
+    !loading &&
+    !error &&
+    featured.length === 0 &&
+    bestSellers.length === 0 &&
+    newArrivals.length === 0 &&
+    specialOffers.length === 0;
 
   return (
     <div>
-      {/* Hero Banner */}
+      {/* Hero Promotional Banner */}
       <section className="relative overflow-hidden bg-gradient-to-br from-rk-green via-[#076E3D] to-[#054F2C] text-white">
         <div
           className="pointer-events-none absolute -right-24 -top-24 h-80 w-80 rounded-full bg-rk-orange/25 blur-3xl"
@@ -82,294 +144,279 @@ const HomePage = () => {
           aria-hidden="true"
         />
 
-        <div className="relative mx-auto grid max-w-7xl items-center gap-10 px-4 py-14 sm:px-6 lg:grid-cols-12 lg:py-20">
+        <div className="relative mx-auto grid max-w-7xl items-center gap-10 px-4 py-12 sm:px-6 lg:grid-cols-12 lg:py-16">
           <div className="lg:col-span-7">
             <span className="inline-flex items-center gap-2 rounded-full bg-white/15 px-3.5 py-1.5 text-xs font-semibold tracking-wide text-white backdrop-blur-sm">
               <Sparkles className="h-3.5 w-3.5 text-rk-orange" />
               EVERYDAY NEEDS, JUST A CLICK AWAY
             </span>
 
-            <h1 className="mt-5 text-4xl font-extrabold leading-[1.1] tracking-tight sm:text-5xl lg:text-[54px]">
-              Your Neighborhood{' '}
-              <span className="text-rk-orange">Kiryana &amp; Convenience</span>{' '}
-              Store, Online.
+            <h1 className="mt-4 text-4xl font-extrabold leading-[1.1] tracking-tight sm:text-5xl lg:text-[52px]">
+              Fresh Groceries &amp;{' '}
+              <span className="text-rk-orange">Daily Essentials</span> Delivered
+              Fast.
             </h1>
 
-            <p className="mt-5 max-w-2xl text-base leading-relaxed text-emerald-50 sm:text-lg">
-              Welcome to <strong>RK MART</strong> — a connected online shopping
-              website, store admin dashboard, and physical counter POS built for
-              Pakistan with live PKR inventory.
+            <p className="mt-4 max-w-2xl text-base leading-relaxed text-emerald-50 sm:text-lg">
+              Shop Pakistani staples, dairy, snacks, bakery, and household goods
+              at honest PKR prices — synced directly with our in-store POS
+              inventory.
             </p>
 
-            <div className="mt-8 flex flex-wrap items-center gap-3.5">
+            <div className="mt-7 flex flex-wrap items-center gap-3.5">
               <Link
                 to="/products"
                 className="inline-flex items-center gap-2 rounded-xl bg-rk-orange px-6 py-3.5 text-sm font-bold text-white shadow-lg shadow-black/15 transition hover:bg-rk-orange-dark"
               >
-                Explore Storefront
+                Shop All Products
                 <ArrowRight className="h-4 w-4" />
               </Link>
               <a
-                href="#categories"
+                href="#offers"
                 className="inline-flex items-center gap-2 rounded-xl border border-white/30 bg-white/10 px-6 py-3.5 text-sm font-semibold text-white backdrop-blur-sm transition hover:bg-white/20"
               >
-                Browse Categories
+                <Tag className="h-4 w-4 text-rk-orange" />
+                Special Offers
               </a>
             </div>
-
-            <div className="mt-8 flex flex-wrap gap-x-6 gap-y-2 text-xs font-medium text-emerald-100 sm:text-sm">
-              <span className="inline-flex items-center gap-1.5">
-                <Banknote className="h-4 w-4 text-rk-orange" />
-                Cash on Delivery (PKR)
-              </span>
-              <span className="inline-flex items-center gap-1.5">
-                <Truck className="h-4 w-4 text-rk-orange" />
-                Free delivery over {formatPKR(3000)}
-              </span>
-              <span className="inline-flex items-center gap-1.5">
-                <ShieldCheck className="h-4 w-4 text-rk-orange" />
-                Shared Real-Time Inventory
-              </span>
-            </div>
           </div>
 
-          {/* Right Panel: Live Backend & Database Health */}
-          <div className="lg:col-span-5">
-            <div className="rounded-2xl border border-white/20 bg-white/10 p-6 shadow-2xl backdrop-blur-md">
-              <div className="flex items-center justify-between gap-2">
-                <div>
-                  <p className="text-xs font-semibold uppercase tracking-wider text-emerald-200">
-                    Phase 1 Live Status
-                  </p>
-                  <h2 className="mt-1 text-xl font-bold text-white">
-                    System Connectivity
-                  </h2>
-                </div>
-                <button
-                  type="button"
-                  onClick={refreshHealth}
-                  disabled={healthLoading}
-                  className="inline-flex h-9 w-9 items-center justify-center rounded-xl border border-white/20 bg-white/10 text-white transition hover:bg-white/20 disabled:opacity-60"
-                  title="Refresh API health status"
-                  aria-label="Refresh API health status"
-                >
-                  <RefreshCw className={`h-4 w-4 ${healthLoading ? 'animate-spin' : ''}`} />
-                </button>
-              </div>
-
-              <div className="mt-5 space-y-3">
-                <div className="flex items-center justify-between rounded-xl bg-white px-4 py-3 text-slate-800">
-                  <div className="flex items-center gap-3">
-                    <Server className="h-5 w-5 text-rk-green" />
-                    <div>
-                      <p className="text-xs font-medium text-slate-500">Backend REST API</p>
-                      <p className="text-sm font-bold">
-                        {healthLoading
-                          ? 'Checking /api/health...'
-                          : apiOnline
-                          ? 'Connected & Healthy'
-                          : 'Offline / Unreachable'}
-                      </p>
-                    </div>
-                  </div>
-                  {apiOnline ? (
-                    <CheckCircle2 className="h-5 w-5 text-rk-green" />
-                  ) : (
-                    <XCircle className="h-5 w-5 text-rk-red" />
-                  )}
-                </div>
-
-                <div className="flex items-center justify-between rounded-xl bg-white px-4 py-3 text-slate-800">
-                  <div className="flex items-center gap-3">
-                    <Database className="h-5 w-5 text-rk-green" />
-                    <div>
-                      <p className="text-xs font-medium text-slate-500">MongoDB Database</p>
-                      <p className="text-sm font-bold">
-                        {healthLoading
-                          ? 'Checking connection...'
-                          : dbConnected
-                          ? `Connected (${health.database.name})`
-                          : health?.database?.status
-                          ? `Status: ${health.database.status}`
-                          : 'Not connected yet'}
-                      </p>
-                    </div>
-                  </div>
-                  {dbConnected ? (
-                    <CheckCircle2 className="h-5 w-5 text-rk-green" />
-                  ) : (
-                    <Clock className="h-5 w-5 text-rk-orange" />
-                  )}
-                </div>
-
-                <div className="grid grid-cols-2 gap-3">
-                  <div className="rounded-xl bg-white/15 px-3.5 py-3">
-                    <p className="text-[11px] uppercase tracking-wider text-emerald-100">
-                      Currency
-                    </p>
-                    <p className="mt-0.5 text-sm font-bold text-white">
-                      {health?.store?.currency || 'PKR'} (Rs.)
-                    </p>
-                  </div>
-                  <div className="rounded-xl bg-white/15 px-3.5 py-3">
-                    <p className="text-[11px] uppercase tracking-wider text-emerald-100">
-                      Delivery Fee
-                    </p>
-                    <p className="mt-0.5 text-sm font-bold text-white">
-                      {formatPKR(health?.store?.deliveryCharge ?? 150)}
-                    </p>
-                  </div>
-                </div>
-
-                {healthError && (
-                  <p className="rounded-xl border border-red-300/40 bg-red-950/40 px-3.5 py-2.5 text-xs text-red-100">
-                    {healthError}
-                  </p>
-                )}
-              </div>
+          {/* Right Promo Highlight Grid */}
+          <div className="grid grid-cols-2 gap-3.5 lg:col-span-5">
+            <div className="rounded-2xl border border-white/20 bg-white/12 p-5 backdrop-blur-md">
+              <Truck className="h-7 w-7 text-rk-orange" />
+              <p className="mt-3 text-lg font-extrabold">
+                {formatPKR(freeDeliveryAt)}+
+              </p>
+              <p className="mt-1 text-xs text-emerald-100">
+                Free doorstep delivery threshold ({formatPKR(deliveryFee)} standard)
+              </p>
+            </div>
+            <div className="rounded-2xl border border-white/20 bg-white/12 p-5 backdrop-blur-md">
+              <Banknote className="h-7 w-7 text-rk-orange" />
+              <p className="mt-3 text-lg font-extrabold">Cash on Delivery</p>
+              <p className="mt-1 text-xs text-emerald-100">
+                Pay safely at delivery in PKR across Pakistan
+              </p>
+            </div>
+            <div className="rounded-2xl border border-white/20 bg-white/12 p-5 backdrop-blur-md">
+              <Clock className="h-7 w-7 text-rk-orange" />
+              <p className="mt-3 text-lg font-extrabold">8 AM – 12 AM</p>
+              <p className="mt-1 text-xs text-emerald-100">
+                Open daily for online orders &amp; walk-in store
+              </p>
+            </div>
+            <div className="rounded-2xl border border-white/20 bg-white/12 p-5 backdrop-blur-md">
+              <Package className="h-7 w-7 text-rk-orange" />
+              <p className="mt-3 text-lg font-extrabold">Live Stock</p>
+              <p className="mt-1 text-xs text-emerald-100">
+                Real-time counts powered by MongoDB
+              </p>
             </div>
           </div>
         </div>
       </section>
 
-      {/* Highlights Bar */}
-      <section className="mx-auto max-w-7xl px-4 pt-8 sm:px-6">
-        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-          {[
-            { icon: Truck, title: 'Quick Local Delivery', text: 'Same-day delivery slots for nearby areas' },
-            { icon: Banknote, title: 'Cash on Delivery', text: 'Pay at your doorstep in Pakistani Rupees' },
-            { icon: Package, title: 'Synced Inventory', text: 'One stock count for online store & POS' },
-            { icon: ShieldCheck, title: 'Secure Architecture', text: 'JWT auth, Helmet, CORS & validation' },
-          ].map((item) => (
-            <div
-              key={item.title}
-              className="flex items-start gap-3.5 rounded-2xl border border-slate-200/80 bg-white p-4 shadow-xs"
-            >
-              <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-rk-green-light text-rk-green">
-                <item.icon className="h-5 w-5" />
-              </div>
-              <div>
-                <h3 className="text-sm font-bold text-slate-900">{item.title}</h3>
-                <p className="mt-0.5 text-xs leading-relaxed text-slate-500">
-                  {item.text}
-                </p>
-              </div>
-            </div>
-          ))}
-        </div>
-      </section>
-
-      {/* Shop by Category Preview */}
-      <section id="categories" className="mx-auto max-w-7xl px-4 pt-14 sm:px-6">
-        <div className="flex flex-wrap items-end justify-between gap-4">
+      {/* Shop by Category (Live from API) */}
+      <section id="categories" className="mx-auto max-w-7xl px-4 pt-12 sm:px-6">
+        <div className="flex flex-wrap items-end justify-between gap-3">
           <div>
             <p className="text-xs font-bold uppercase tracking-wider text-rk-orange">
-              Department Preview
+              Departments
             </p>
             <h2 className="mt-1 text-2xl font-extrabold text-slate-900 sm:text-3xl">
               Shop by Category
             </h2>
           </div>
-          <span className="rounded-full border border-slate-200 bg-white px-3.5 py-1 text-xs font-medium text-slate-600">
-            Live database catalog connects in Phase 2–3
-          </span>
-        </div>
-
-        <div className="mt-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-          {PLANNED_CATEGORIES.map((category) => (
-            <Link
-              key={category.slug}
-              to={`/products?category=${category.slug}`}
-              className="group flex items-center justify-between rounded-2xl border border-slate-200/80 bg-white p-5 transition hover:border-rk-green hover:shadow-md"
-            >
-              <div>
-                <span
-                  className={`inline-block rounded-lg px-2.5 py-1 text-[11px] font-bold uppercase tracking-wide ${category.accent}`}
-                >
-                  Planned Dept
-                </span>
-                <h3 className="mt-2.5 text-lg font-bold text-slate-900 group-hover:text-rk-green">
-                  {category.name}
-                </h3>
-                <p className="mt-1 text-xs text-slate-500">{category.note}</p>
-              </div>
-              <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-rk-bg text-slate-500 transition group-hover:bg-rk-green group-hover:text-white">
-                <ArrowRight className="h-4 w-4" />
-              </span>
-            </Link>
-          ))}
-        </div>
-      </section>
-
-      {/* Three Connected Systems */}
-      <section className="mx-auto max-w-7xl px-4 pt-14 sm:px-6">
-        <div>
-          <p className="text-xs font-bold uppercase tracking-wider text-rk-green">
-            Unified Architecture
-          </p>
-          <h2 className="mt-1 text-2xl font-extrabold text-slate-900 sm:text-3xl">
-            Three Connected Systems, One Database
-          </h2>
-          <p className="mt-2 max-w-2xl text-sm text-slate-600">
-            Every route is wired cleanly in Phase 1. Clicking any module opens its
-            dedicated view with its scheduled implementation phase — no dead links.
-          </p>
-        </div>
-
-        <div className="mt-6 grid gap-5 lg:grid-cols-3">
-          {SYSTEMS.map((sys) => (
-            <div
-              key={sys.title}
-              className={`flex flex-col justify-between rounded-2xl border bg-white p-6 shadow-xs transition hover:shadow-md ${sys.color}`}
-            >
-              <div>
-                <div className="flex items-center justify-between">
-                  <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-rk-bg text-slate-800">
-                    <sys.icon className="h-5 w-5 text-rk-green" />
-                  </div>
-                  <span className={`rounded-full px-2.5 py-1 text-[11px] font-bold ${sys.badge}`}>
-                    {sys.phase}
-                  </span>
-                </div>
-                <h3 className="mt-4 text-lg font-bold text-slate-900">{sys.title}</h3>
-                <p className="mt-2 text-sm leading-relaxed text-slate-600">
-                  {sys.description}
-                </p>
-              </div>
-              <Link
-                to={sys.to}
-                className="mt-5 inline-flex items-center gap-1.5 text-sm font-bold text-rk-green hover:text-rk-green-dark"
-              >
-                {sys.cta}
-                <ArrowRight className="h-4 w-4" />
-              </Link>
-            </div>
-          ))}
-        </div>
-      </section>
-
-      {/* Promotional COD Banner */}
-      <section className="mx-auto max-w-7xl px-4 pt-14 sm:px-6">
-        <div className="flex flex-col items-start justify-between gap-6 rounded-2xl bg-gradient-to-r from-rk-orange to-[#E66D12] p-8 text-white shadow-md sm:flex-row sm:items-center">
-          <div>
-            <span className="inline-block rounded-full bg-white/20 px-3 py-1 text-xs font-bold uppercase tracking-wider">
-              Built for Pakistan
-            </span>
-            <h2 className="mt-3 text-2xl font-extrabold sm:text-3xl">
-              Honest PKR Pricing &amp; Cash on Delivery
-            </h2>
-            <p className="mt-2 max-w-xl text-sm text-orange-50">
-              All product totals, discounts, delivery charges, and stock levels are
-              validated server-side. JazzCash and Easypaisa adapters will be ready
-              for real merchant credentials without faking payments.
-            </p>
-          </div>
           <Link
-            to="/register"
-            className="shrink-0 rounded-xl bg-white px-6 py-3 text-sm font-bold text-rk-orange-dark shadow-sm transition hover:bg-orange-50"
+            to="/products"
+            className="inline-flex items-center gap-1 text-sm font-bold text-rk-green hover:text-rk-green-dark"
           >
-            Create Customer Account
+            Browse Full Catalog
+            <ArrowRight className="h-4 w-4" />
           </Link>
+        </div>
+
+        <div className="mt-6 grid grid-cols-2 gap-3.5 sm:grid-cols-3 lg:grid-cols-6">
+          {categoriesLoading
+            ? Array.from({ length: 6 }).map((_, i) => (
+                <div
+                  key={i}
+                  className="h-32 animate-pulse rounded-2xl border border-slate-200 bg-white"
+                />
+              ))
+            : categories.map((cat) => (
+                <Link
+                  key={cat._id}
+                  to={`/products?category=${encodeURIComponent(cat.slug)}`}
+                  className="group flex flex-col items-center rounded-2xl border border-slate-200/80 bg-white p-4 text-center shadow-xs transition hover:-translate-y-0.5 hover:border-rk-green hover:shadow-md"
+                >
+                  <CategoryAvatar slug={cat.slug} size="md" />
+                  <h3 className="mt-3 text-xs font-bold text-slate-900 group-hover:text-rk-green sm:text-sm">
+                    {cat.name}
+                  </h3>
+                </Link>
+              ))}
+        </div>
+      </section>
+
+      {allEmpty && (
+        <div className="mx-auto max-w-7xl px-4 pt-12 sm:px-6">
+          <EmptyState
+            title="No products in the catalog yet"
+            description="Run the development seed script (`npm run seed` in server/) or add products from the Admin Dashboard to populate the storefront."
+          />
+        </div>
+      )}
+
+      {/* Featured Products */}
+      <ProductShelf
+        id="featured"
+        eyebrow="Handpicked Essentials"
+        title="Featured Products"
+        viewAllTo="/products?featured=true"
+        products={featured}
+        loading={loading}
+        error={error}
+        onRetry={loadStorefront}
+        badgeIcon={Sparkles}
+        badgeClass="text-rk-green"
+      />
+
+      {/* Special Offers */}
+      <ProductShelf
+        id="offers"
+        eyebrow="Save More Today"
+        title="Special Offers"
+        viewAllTo="/products"
+        products={specialOffers}
+        loading={loading}
+        error={error}
+        onRetry={loadStorefront}
+        badgeIcon={Tag}
+        badgeClass="text-rk-red"
+      />
+
+      {/* Mid Promotional Banner */}
+      <section className="mx-auto max-w-7xl px-4 pt-12 sm:px-6">
+        <div className="grid gap-5 md:grid-cols-2">
+          <div className="flex flex-col justify-between rounded-2xl bg-gradient-to-r from-rk-orange to-[#E66D12] p-7 text-white shadow-sm">
+            <div>
+              <span className="inline-block rounded-full bg-white/20 px-3 py-1 text-[11px] font-bold uppercase tracking-wider">
+                Everyday Savings
+              </span>
+              <h3 className="mt-3 text-2xl font-extrabold">
+                Monthly Kiryana Ration Packs
+              </h3>
+              <p className="mt-1.5 text-sm text-orange-50">
+                Stock up on rice, cooking oil, tea, and detergents with free delivery
+                above {formatPKR(freeDeliveryAt)}.
+              </p>
+            </div>
+            <Link
+              to="/products?category=grocery-staples"
+              className="mt-5 inline-flex w-fit items-center gap-1.5 rounded-xl bg-white px-5 py-2.5 text-xs font-bold text-rk-orange-dark transition hover:bg-orange-50"
+            >
+              Shop Grocery &amp; Staples
+              <ArrowRight className="h-3.5 w-3.5" />
+            </Link>
+          </div>
+
+          <div className="flex flex-col justify-between rounded-2xl bg-gradient-to-r from-[#0B3B24] to-rk-green p-7 text-white shadow-sm">
+            <div>
+              <span className="inline-block rounded-full bg-white/15 px-3 py-1 text-[11px] font-bold uppercase tracking-wider">
+                Safe &amp; Transparent
+              </span>
+              <h3 className="mt-3 text-2xl font-extrabold">
+                Cash on Delivery Available
+              </h3>
+              <p className="mt-1.5 text-sm text-emerald-100">
+                Order confidently with server-verified PKR totals. JazzCash and
+                Easypaisa integrations are ready for future merchant setup.
+              </p>
+            </div>
+            <Link
+              to="/products"
+              className="mt-5 inline-flex w-fit items-center gap-1.5 rounded-xl bg-rk-orange px-5 py-2.5 text-xs font-bold text-white transition hover:bg-rk-orange-dark"
+            >
+              Start Browsing
+              <ArrowRight className="h-3.5 w-3.5" />
+            </Link>
+          </div>
+        </div>
+      </section>
+
+      {/* Best Sellers */}
+      <ProductShelf
+        id="best-sellers"
+        eyebrow="Customer Favorites"
+        title="Best-Selling Products"
+        viewAllTo="/products?sort=popular"
+        products={bestSellers}
+        loading={loading}
+        error={error}
+        onRetry={loadStorefront}
+        badgeIcon={Flame}
+        badgeClass="text-rk-orange-dark"
+      />
+
+      {/* New Arrivals */}
+      <ProductShelf
+        id="new-arrivals"
+        eyebrow="Fresh on the Shelves"
+        title="New Arrivals"
+        viewAllTo="/products?sort=newest"
+        products={newArrivals}
+        loading={loading}
+        error={error}
+        onRetry={loadStorefront}
+        badgeIcon={Package}
+        badgeClass="text-rk-green"
+      />
+
+      {/* Store Information Section */}
+      <section className="mx-auto max-w-7xl px-4 pt-14 sm:px-6">
+        <div className="grid gap-4 rounded-2xl border border-slate-200 bg-white p-6 shadow-xs sm:grid-cols-2 lg:grid-cols-4 sm:p-8">
+          <div className="flex items-start gap-3">
+            <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-rk-green-light text-rk-green">
+              <MapPin className="h-5 w-5" />
+            </div>
+            <div>
+              <h3 className="text-sm font-bold text-slate-900">Neighborhood Store</h3>
+              <p className="mt-0.5 text-xs text-slate-500">
+                Main Commercial Market, Pakistan
+              </p>
+            </div>
+          </div>
+          <div className="flex items-start gap-3">
+            <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-rk-green-light text-rk-green">
+              <Clock className="h-5 w-5" />
+            </div>
+            <div>
+              <h3 className="text-sm font-bold text-slate-900">Store Hours</h3>
+              <p className="mt-0.5 text-xs text-slate-500">Daily 8:00 AM – 12:00 AM</p>
+            </div>
+          </div>
+          <div className="flex items-start gap-3">
+            <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-rk-green-light text-rk-green">
+              <Phone className="h-5 w-5" />
+            </div>
+            <div>
+              <h3 className="text-sm font-bold text-slate-900">Customer Helpline</h3>
+              <p className="mt-0.5 text-xs text-slate-500">+92 300 0000000</p>
+            </div>
+          </div>
+          <div className="flex items-start gap-3">
+            <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-rk-green-light text-rk-green">
+              <ShieldCheck className="h-5 w-5" />
+            </div>
+            <div>
+              <h3 className="text-sm font-bold text-slate-900">Verified Inventory</h3>
+              <p className="mt-0.5 text-xs text-slate-500">
+                Synced online store &amp; counter POS
+              </p>
+            </div>
+          </div>
         </div>
       </section>
     </div>

@@ -11,24 +11,28 @@ import {
   MapPin,
   LayoutDashboard,
   ScanBarcode,
+  LogOut,
+  Package,
+  ChevronDown,
 } from 'lucide-react';
 import Logo from './Logo';
 import { formatPKR } from '../utils/formatCurrency';
+import { useAuth } from '../context/AuthContext';
 
-const QUICK_CATEGORIES = [
-  { label: 'All Products', to: '/products' },
-  { label: 'Grocery & Staples', to: '/products?category=grocery-staples' },
-  { label: 'Dairy & Eggs', to: '/products?category=dairy-eggs' },
-  { label: 'Snacks & Drinks', to: '/products?category=snacks-beverages' },
-  { label: 'Bakery', to: '/products?category=bakery' },
-  { label: 'Household', to: '/products?category=household' },
-  { label: 'Personal Care', to: '/products?category=personal-care' },
-];
-
-const Navbar = ({ cartCount = 0 }) => {
+const Navbar = ({ cartCount = 0, categories = [], deliveryThreshold = 3000 }) => {
   const [searchQuery, setSearchQuery] = useState('');
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [accountMenuOpen, setAccountMenuOpen] = useState(false);
   const navigate = useNavigate();
+  const { user, isAuthenticated, isAdmin, isCashierOrAbove, logout } = useAuth();
+
+  const navLinks = [
+    { label: 'All Products', to: '/products' },
+    ...categories.map((cat) => ({
+      label: cat.name,
+      to: `/products?category=${encodeURIComponent(cat.slug)}`,
+    })),
+  ];
 
   const handleSearch = (e) => {
     e.preventDefault();
@@ -41,6 +45,15 @@ const Navbar = ({ cartCount = 0 }) => {
     setMobileMenuOpen(false);
   };
 
+  const handleSignOut = async () => {
+    setAccountMenuOpen(false);
+    setMobileMenuOpen(false);
+    await logout();
+    navigate('/');
+  };
+
+  const firstName = user?.name?.split(' ')[0] || 'Account';
+
   return (
     <header className="sticky top-0 z-50 bg-white shadow-sm">
       {/* Announcement Bar */}
@@ -49,7 +62,7 @@ const Navbar = ({ cartCount = 0 }) => {
           <div className="flex items-center gap-4">
             <span className="inline-flex items-center gap-1.5 font-medium">
               <Truck className="h-3.5 w-3.5 text-rk-orange" />
-              Free delivery on orders above {formatPKR(3000)}
+              Free delivery on orders above {formatPKR(deliveryThreshold)}
             </span>
             <span className="hidden items-center gap-1.5 text-white/90 sm:inline-flex">
               <Clock className="h-3.5 w-3.5 text-rk-orange" />
@@ -62,7 +75,7 @@ const Navbar = ({ cartCount = 0 }) => {
               Pakistan • Cash on Delivery
             </span>
             <span className="rounded-full bg-rk-orange px-2.5 py-0.5 text-[11px] font-semibold text-white">
-              Phase 1 Setup
+              Online Store
             </span>
           </div>
         </div>
@@ -111,27 +124,103 @@ const Navbar = ({ cartCount = 0 }) => {
 
         {/* Actions */}
         <div className="flex items-center gap-2 sm:gap-2.5">
-          <Link
-            to="/admin"
-            className="hidden items-center gap-1.5 rounded-xl border border-slate-200 px-3 py-2 text-xs font-semibold text-slate-700 transition hover:border-rk-green hover:text-rk-green xl:inline-flex"
-          >
-            <LayoutDashboard className="h-4 w-4" />
-            Admin
-          </Link>
-          <Link
-            to="/pos"
-            className="hidden items-center gap-1.5 rounded-xl border border-slate-200 px-3 py-2 text-xs font-semibold text-slate-700 transition hover:border-rk-orange hover:text-rk-orange xl:inline-flex"
-          >
-            <ScanBarcode className="h-4 w-4" />
-            POS
-          </Link>
-          <Link
-            to="/login"
-            className="inline-flex items-center gap-2 rounded-xl px-3 py-2 text-sm font-medium text-slate-700 transition hover:bg-slate-100"
-          >
-            <User className="h-5 w-5 text-rk-green" />
-            <span className="hidden sm:inline">Account</span>
-          </Link>
+          {isAdmin && (
+            <Link
+              to="/admin"
+              className="hidden items-center gap-1.5 rounded-xl border border-slate-200 px-3 py-2 text-xs font-semibold text-slate-700 transition hover:border-rk-green hover:text-rk-green xl:inline-flex"
+            >
+              <LayoutDashboard className="h-4 w-4" />
+              Admin
+            </Link>
+          )}
+          {isCashierOrAbove && (
+            <Link
+              to="/pos"
+              className="hidden items-center gap-1.5 rounded-xl border border-slate-200 px-3 py-2 text-xs font-semibold text-slate-700 transition hover:border-rk-orange hover:text-rk-orange xl:inline-flex"
+            >
+              <ScanBarcode className="h-4 w-4" />
+              POS
+            </Link>
+          )}
+
+          {isAuthenticated ? (
+            <div className="relative">
+              <button
+                type="button"
+                onClick={() => setAccountMenuOpen((prev) => !prev)}
+                className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 px-3 py-2 text-sm font-semibold text-slate-800 transition hover:border-rk-green hover:text-rk-green"
+              >
+                <span className="flex h-6 w-6 items-center justify-center rounded-full bg-rk-green text-xs font-bold text-white">
+                  {firstName.charAt(0).toUpperCase()}
+                </span>
+                <span className="hidden max-w-[90px] truncate sm:inline">{firstName}</span>
+                <ChevronDown className="h-3.5 w-3.5" />
+              </button>
+
+              {accountMenuOpen && (
+                <>
+                  <div
+                    className="fixed inset-0 z-40"
+                    onClick={() => setAccountMenuOpen(false)}
+                  />
+                  <div className="absolute right-0 z-50 mt-2 w-52 overflow-hidden rounded-2xl border border-slate-200 bg-white py-1.5 shadow-lg">
+                    <div className="border-b border-slate-100 px-4 py-2">
+                      <p className="truncate text-xs font-bold text-slate-900">{user.name}</p>
+                      <p className="truncate text-[11px] uppercase text-rk-green">{user.role}</p>
+                    </div>
+                    <Link
+                      to="/my-account"
+                      onClick={() => setAccountMenuOpen(false)}
+                      className="flex items-center gap-2 px-4 py-2 text-sm text-slate-700 hover:bg-rk-bg"
+                    >
+                      <User className="h-4 w-4 text-rk-green" /> My Account
+                    </Link>
+                    <Link
+                      to="/my-orders"
+                      onClick={() => setAccountMenuOpen(false)}
+                      className="flex items-center gap-2 px-4 py-2 text-sm text-slate-700 hover:bg-rk-bg"
+                    >
+                      <Package className="h-4 w-4 text-rk-green" /> My Orders
+                    </Link>
+                    {isAdmin && (
+                      <Link
+                        to="/admin"
+                        onClick={() => setAccountMenuOpen(false)}
+                        className="flex items-center gap-2 px-4 py-2 text-sm text-slate-700 hover:bg-rk-bg"
+                      >
+                        <LayoutDashboard className="h-4 w-4 text-rk-green" /> Admin Dashboard
+                      </Link>
+                    )}
+                    {isCashierOrAbove && (
+                      <Link
+                        to="/pos"
+                        onClick={() => setAccountMenuOpen(false)}
+                        className="flex items-center gap-2 px-4 py-2 text-sm text-slate-700 hover:bg-rk-bg"
+                      >
+                        <ScanBarcode className="h-4 w-4 text-rk-orange" /> Store POS
+                      </Link>
+                    )}
+                    <button
+                      type="button"
+                      onClick={handleSignOut}
+                      className="flex w-full items-center gap-2 border-t border-slate-100 px-4 py-2 text-left text-sm font-semibold text-rk-red hover:bg-red-50"
+                    >
+                      <LogOut className="h-4 w-4" /> Sign Out
+                    </button>
+                  </div>
+                </>
+              )}
+            </div>
+          ) : (
+            <Link
+              to="/login"
+              className="inline-flex items-center gap-2 rounded-xl px-3 py-2 text-sm font-medium text-slate-700 transition hover:bg-slate-100"
+            >
+              <User className="h-5 w-5 text-rk-green" />
+              <span className="hidden sm:inline">Sign In</span>
+            </Link>
+          )}
+
           <Link
             to="/cart"
             className="relative inline-flex items-center gap-2 rounded-xl bg-rk-orange px-3.5 py-2 text-sm font-semibold text-white shadow-sm transition hover:bg-rk-orange-dark"
@@ -151,9 +240,9 @@ const Navbar = ({ cartCount = 0 }) => {
         aria-label="Store categories"
       >
         <div className="mx-auto flex max-w-7xl items-center gap-1 overflow-x-auto px-4 py-2 sm:px-6">
-          {QUICK_CATEGORIES.map((item) => (
+          {navLinks.map((item) => (
             <Link
-              key={item.label}
+              key={item.to}
               to={item.to}
               className="whitespace-nowrap rounded-lg px-3 py-1.5 text-sm font-medium text-slate-600 transition hover:bg-rk-green-light hover:text-rk-green"
             >
@@ -183,9 +272,9 @@ const Navbar = ({ cartCount = 0 }) => {
           </form>
 
           <div className="grid grid-cols-2 gap-2">
-            {QUICK_CATEGORIES.map((item) => (
+            {navLinks.map((item) => (
               <Link
-                key={item.label}
+                key={item.to}
                 to={item.to}
                 onClick={() => setMobileMenuOpen(false)}
                 className="rounded-lg border border-slate-100 px-3 py-2 text-sm font-medium text-slate-700 hover:bg-rk-green-light hover:text-rk-green"
@@ -195,23 +284,34 @@ const Navbar = ({ cartCount = 0 }) => {
             ))}
           </div>
 
-          <div className="mt-3 flex gap-2 border-t border-slate-100 pt-3">
-            <Link
-              to="/admin"
-              onClick={() => setMobileMenuOpen(false)}
-              className="flex flex-1 items-center justify-center gap-1.5 rounded-xl bg-slate-100 px-3 py-2 text-sm font-semibold text-slate-700"
-            >
-              <LayoutDashboard className="h-4 w-4" />
-              Admin
-            </Link>
-            <Link
-              to="/pos"
-              onClick={() => setMobileMenuOpen(false)}
-              className="flex flex-1 items-center justify-center gap-1.5 rounded-xl bg-rk-orange-light px-3 py-2 text-sm font-semibold text-rk-orange-dark"
-            >
-              <ScanBarcode className="h-4 w-4" />
-              POS
-            </Link>
+          <div className="mt-3 flex flex-wrap gap-2 border-t border-slate-100 pt-3">
+            {isAdmin && (
+              <Link
+                to="/admin"
+                onClick={() => setMobileMenuOpen(false)}
+                className="flex flex-1 items-center justify-center gap-1.5 rounded-xl bg-slate-100 px-3 py-2 text-sm font-semibold text-slate-700"
+              >
+                <LayoutDashboard className="h-4 w-4" /> Admin
+              </Link>
+            )}
+            {isCashierOrAbove && (
+              <Link
+                to="/pos"
+                onClick={() => setMobileMenuOpen(false)}
+                className="flex flex-1 items-center justify-center gap-1.5 rounded-xl bg-rk-orange-light px-3 py-2 text-sm font-semibold text-rk-orange-dark"
+              >
+                <ScanBarcode className="h-4 w-4" /> POS
+              </Link>
+            )}
+            {isAuthenticated && (
+              <button
+                type="button"
+                onClick={handleSignOut}
+                className="flex flex-1 items-center justify-center gap-1.5 rounded-xl bg-red-50 px-3 py-2 text-sm font-semibold text-rk-red"
+              >
+                <LogOut className="h-4 w-4" /> Sign Out
+              </button>
+            )}
           </div>
         </div>
       )}
