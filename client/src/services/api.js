@@ -1,6 +1,12 @@
 import axios from 'axios';
 
-const baseURL = import.meta.env.VITE_API_BASE_URL || '/api';
+const fallbackBaseURL = import.meta.env.PROD
+  ? 'https://server-virid-kappa-34.vercel.app/api'
+  : '/api';
+const baseURL = (import.meta.env.VITE_API_BASE_URL || fallbackBaseURL).replace(
+  /\/+$/,
+  ''
+);
 export const TOKEN_STORAGE_KEY = 'rkmart_token';
 
 const api = axios.create({
