@@ -5,7 +5,9 @@ import { fileURLToPath } from 'node:url';
 import cors from 'cors';
 import helmet from 'helmet';
 import morgan from 'morgan';
+import mongoose from 'mongoose';
 import env from './config/env.js';
+import { connectDatabase } from './config/db.js';
 import healthRoutes from './routes/healthRoutes.js';
 import authRoutes from './routes/authRoutes.js';
 import addressRoutes from './routes/addressRoutes.js';
@@ -97,6 +99,23 @@ if (!shouldServeClient) {
 
 // API Routes
 app.use('/api/health', healthRoutes);
+
+// Ensure DB connection for API routes (runs after CORS so browser receives clean errors instead of Network Error)
+app.use('/api', async (req, res, next) => {
+  if (mongoose.connection.readyState === 1) {
+    return next();
+  }
+  const connected = await connectDatabase({ exitOnError: false });
+  if (!connected) {
+    return res.status(503).json({
+      success: false,
+      message:
+        'Database is not connected yet. Set MONGODB_URI (MongoDB Atlas) in backend environment variables.',
+    });
+  }
+  return next();
+});
+
 app.use('/api/auth', authRoutes);
 app.use('/api/addresses', addressRoutes);
 app.use('/api/categories', categoryRoutes);

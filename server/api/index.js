@@ -16,14 +16,7 @@ export default async function handler(req, res) {
     });
   }
 
-  const connected = await connectDatabase({ exitOnError: false });
-  if (!connected) {
-    return res.status(503).json({
-      success: false,
-      message:
-        'Database connection unavailable. Verify MONGODB_URI and Atlas Network Access.',
-    });
-  }
-
+  // Attempt DB connection upfront, but let Express + CORS handle errors/health cleanly
+  await connectDatabase({ exitOnError: false });
   return app(req, res);
 }
